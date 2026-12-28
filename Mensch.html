@@ -1,0 +1,313 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+    <meta charset="UTF-8">
+    <title>Mensch ärgere Dich nicht - Simulation</title>
+    <style>
+        body { font-family: sans-serif; background: #f4f1ea; color: #333; margin: 0; padding: 20px; display: flex; flex-direction: column; align-items: center; }
+        .container { display: flex; flex-wrap: wrap; gap: 30px; justify-content: center; }
+        .board-container { background: #f9e4b7; padding: 15px; border-radius: 12px; border: 4px solid #8b5a2b; }
+        .board { display: grid; grid-template-columns: repeat(11, 40px); grid-template-rows: repeat(11, 40px); gap: 4px; }
+        .cell { width: 40px; height: 40px; border-radius: 50%; display: flex; align-items: center; justify-content: center; box-sizing: border-box; }
+        .track { background: #fff; border: 2px solid #555; }
+        .p0-bg { background: #e74c3c; border: 2px solid #962d22; }
+        .p1-bg { background: #3498db; border: 2px solid #1f618d; }
+        .p2-bg { background: #2ecc71; border: 2px solid #1e8449; }
+        .p3-bg { background: #f1c40f; border: 2px solid #b7950b; }
+        .piece { width: 28px; height: 28px; border-radius: 50%; border: 2px solid #fff; color: #fff; font-weight: bold; display: flex; align-items: center; justify-content: center; box-shadow: 0 2px 4px rgba(0,0,0,0.5); }
+        .piece.p0 { background: #c0392b; }
+        .piece.p1 { background: #2980b9; }
+        .piece.p2 { background: #27ae60; }
+        .piece.p3 { background: #f39c12; }
+        .panel { background: #fff; padding: 20px; border-radius: 12px; width: 450px; display: flex; flex-direction: column; gap: 15px; box-shadow: 0 4px 12px rgba(0,0,0,0.1); }
+        .controls { display: flex; gap: 10px; align-items: center; }
+        button { padding: 10px 14px; font-weight: bold; border: none; border-radius: 6px; cursor: pointer; background: #2c3e50; color: #fff; }
+        button.fast { background: #e67e22; }
+        .dice-box { display: flex; align-items: center; gap: 15px; padding: 10px; background: #ecf0f1; border-radius: 8px; font-weight: bold; }
+        .dice { width: 40px; height: 40px; background: #fff; border: 2px solid #333; border-radius: 8px; display: flex; align-items: center; justify-content: center; font-size: 22px; }
+        table { width: 100%; border-collapse: collapse; font-size: 14px; }
+        th, td { padding: 8px; text-align: left; border-bottom: 1px solid #ddd; }
+        .log { height: 130px; overflow-y: auto; background: #222; color: #0f0; font-family: monospace; font-size: 12px; padding: 10px; border-radius: 6px; }
+    </style>
+</head>
+<body>
+    <h1>Mensch ärgere Dich nicht – Strategie-Labor</h1>
+    <div class="container">
+        <div class="board-container"><div class="board" id="board"></div></div>
+        <div class="panel">
+            <div class="controls">
+                <button onclick="togglePlay()">Start / Pause</button>
+                <button onclick="resetGame()">Neues Spiel</button>
+                <button class="fast" onclick="simulate100()">100 Spiele simulieren</button>
+            </div>
+            <div class="controls">
+                <span>Tempo:</span>
+                <input type="range" id="speed" min="1" max="500" value="150" style="direction: rtl; flex: 1;">
+            </div>
+            <div class="dice-box">
+                <div class="dice" id="diceDisplay">-</div>
+                <div id="turnInfo">Bereit...</div>
+            </div>
+            <h3>Auswertung (Spiele: <span id="totalGames">0</span>)</h3>
+            <table>
+                <thead><tr><th>Spieler &amp; System</th><th>Siege</th><th>Quote</th><th>Schläge</th></tr></thead>
+                <tbody>
+                    <tr><td><b>A (Rot):</b> Vorderste Figur</td><td id="wins-0">0</td><td id="rate-0">0%</td><td id="kills-0">0</td></tr>
+                    <tr><td><b>B (Blau):</b> Letzte Figur</td><td id="wins-1">0</td><td id="rate-1">0%</td><td id="kills-1">0</td></tr>
+                    <tr><td><b>C (Grün):</b> Zufällige Figur</td><td id="wins-2">0</td><td id="rate-2">0%</td><td id="kills-2">0</td></tr>
+                    <tr><td><b>D (Gelb):</b> Jäger / Verfolger</td><td id="wins-3">0</td><td id="rate-3">0%</td><td id="kills-3">0</td></tr>
+                </tbody>
+            </table>
+            <div class="log" id="gameLog"></div>
+        </div>
+    </div>
+<script>
+    const rawTrack = "4,0|4,1|4,2|4,3|4,4|3,4|2,4|1,4|0,4|0,5|0,6|1,6|2,6|3,6|4,6|4,7|4,8|4,9|4,10|5,10|6,10|6,9|6,8|6,7|6,6|7,6|8,6|9,6|10,6|10,5|10,4|9,4|8,4|7,4|6,4|6,3|6,2|6,1|6,0|5,0";
+    const mainTrackCoords = rawTrack.split("|").map(p => p.split(",").map(Number));
+    const parseCoords = s => s.split("|").map(p => p.split(",").map(Number));
+
+    const playerConfigs = Array.of(
+        { name: "Spieler A (Vorderste)", color: "p0", startOffset: 0,  base: parseCoords("0,0|0,1|1,0|1,1"),   home: parseCoords("5,1|5,2|5,3|5,4") },
+        { name: "Spieler B (Letzte)",    color: "p1", startOffset: 10, base: parseCoords("0,9|0,10|1,9|1,10"), home: parseCoords("1,5|2,5|3,5|4,5") },
+        { name: "Spieler C (Zufall)",    color: "p2", startOffset: 20, base: parseCoords("9,9|9,10|10,9|10,10"),home: parseCoords("5,9|5,8|5,7|5,6") },
+        { name: "Spieler D (Jäger)",     color: "p3", startOffset: 30, base: parseCoords("9,0|9,1|10,0|10,1"), home: parseCoords("9,5|8,5|7,5|6,5") }
+    );
+
+    let pieces = new Array();
+    let currentPlayer = 0;
+    let isRunning = false;
+    let timer = null;
+    let stats = { games: 0, wins: Array.of(0, 0, 0, 0), kills: Array.of(0, 0, 0, 0) };
+
+    function initBoard() {
+        const board = document.getElementById('board');
+        board.textContent = '';
+        for (let r = 0; r < 11; r++) {
+            for (let c = 0; c < 11; c++) {
+                const cell = document.createElement('div');
+                cell.className = 'cell';
+                cell.id = 'cell-' + r + '-' + c;
+                board.appendChild(cell);
+            }
+        }
+        mainTrackCoords.forEach((coord, idx) => {
+            const cell = document.getElementById('cell-' + coord.at(0) + '-' + coord.at(1));
+            cell.classList.add('track');
+            if (idx === 0) cell.classList.add('p0-bg');
+            if (idx === 10) cell.classList.add('p1-bg');
+            if (idx === 20) cell.classList.add('p2-bg');
+            if (idx === 30) cell.classList.add('p3-bg');
+        });
+        playerConfigs.forEach(cfg => {
+            cfg.base.forEach(c => document.getElementById('cell-' + c.at(0) + '-' + c.at(1)).classList.add(cfg.color + '-bg'));
+            cfg.home.forEach(c => document.getElementById('cell-' + c.at(0) + '-' + c.at(1)).classList.add(cfg.color + '-bg'));
+        });
+    }
+
+    function resetGame() {
+        pieces = Array.of(Array.of(-1,-1,-1,-1), Array.of(-1,-1,-1,-1), Array.of(-1,-1,-1,-1), Array.of(-1,-1,-1,-1));
+        currentPlayer = 0;
+        document.getElementById('gameLog').textContent = '';
+        logMsg("Neues Spiel gestartet.");
+        renderPieces();
+    }
+
+    function getGlobalPos(player, relPos) {
+        if (relPos < 0 || relPos > 39) return -1;
+        return (playerConfigs.at(player).startOffset + relPos) % 40;
+    }
+
+    function renderPieces() {
+        document.querySelectorAll('.piece').forEach(el => el.remove());
+        for (let p = 0; p < 4; p++) {
+            for (let i = 0; i < 4; i++) {
+                const pos = pieces.at(p).at(i);
+                let coord = pos === -1 ? playerConfigs.at(p).base.at(i) : (pos <= 39 ? mainTrackCoords.at(getGlobalPos(p, pos)) : playerConfigs.at(p).home.at(pos - 40));
+                const cell = document.getElementById('cell-' + coord.at(0) + '-' + coord.at(1));
+                const pieceEl = document.createElement('div');
+                pieceEl.className = 'piece p' + p;
+                pieceEl.textContent = i + 1;
+                cell.appendChild(pieceEl);
+            }
+        }
+    }
+
+    function logMsg(msg) {
+        const log = document.getElementById('gameLog');
+        const line = document.createElement('div');
+        line.textContent = msg;
+        log.appendChild(line);
+        log.scrollTop = log.scrollHeight;
+    }
+
+    function getValidMoves(player, dice) {
+        const pPieces = pieces.at(player);
+        const hasBase = pPieces.includes(-1);
+        const onStart = pPieces.indexOf(0);
+        let moves = new Array();
+
+        if (dice === 6 && hasBase) {
+            if (onStart === -1) return Array.of({ pieceIdx: pPieces.indexOf(-1), from: -1, to: 0 });
+            if (!pPieces.includes(6)) return Array.of({ pieceIdx: onStart, from: 0, to: 6 });
+        }
+
+        for (let i = 0; i < 4; i++) {
+            const pos = pPieces.at(i);
+            if (pos === -1) continue;
+            const target = pos + dice;
+            if (target > 43 || pPieces.includes(target)) continue;
+            if (target >= 40) {
+                let blocked = false;
+                for (let s = Math.max(40, pos + 1); s <= target; s++) {
+                    if (pPieces.includes(s)) blocked = true;
+                }
+                if (blocked) continue;
+            }
+            moves.push({ pieceIdx: i, from: pos, to: target });
+        }
+        return moves;
+    }
+
+    function chooseMove(player, moves) {
+        if (moves.length === 1) return moves.at(0);
+        if (player === 0) return moves.reduce((a, b) => b.from > a.from ? b : a);
+        if (player === 1) return moves.reduce((a, b) => b.from < a.from ? b : a);
+        if (player === 2) return moves.at(Math.floor(Math.random() * moves.length));
+        if (player === 3) {
+            for (let m of moves) {
+                if (m.to <= 39 && isEnemyAt(player, getGlobalPos(player, m.to))) return m;
+            }
+            let best = null, minD = 999;
+            for (let m of moves) {
+                if (m.to <= 39) {
+                    const d = getDistEnemy(player, getGlobalPos(player, m.to));
+                    if (d < minD) { minD = d; best = m; }
+                }
+            }
+            if (best && minD <= 15) return best;
+            return moves.at(Math.floor(Math.random() * moves.length));
+        }
+    }
+
+    function isEnemyAt(me, gPos) {
+        for (let p = 0; p < 4; p++) {
+            if (p === me) continue;
+            for (let i = 0; i < 4; i++) if (getGlobalPos(p, pieces.at(p).at(i)) === gPos) return true;
+        }
+        return false;
+    }
+
+    function getDistEnemy(me, myG) {
+        let minD = 999;
+        for (let p = 0; p < 4; p++) {
+            if (p === me) continue;
+            for (let i = 0; i < 4; i++) {
+                const eg = getGlobalPos(p, pieces.at(p).at(i));
+                if (eg !== -1) {
+                    const d = (eg - myG + 40) % 40;
+                    if (d > 0 && d < minD) minD = d;
+                }
+            }
+        }
+        return minD;
+    }
+
+    function executeTurn(silent) {
+        const pPieces = pieces.at(currentPlayer);
+        const active = pPieces.some(pos => pos >= 0 && pos <= 39);
+        const rolls = active ? 1 : 3;
+        let dice = 0, moves = new Array();
+
+        for (let r = 0; r < rolls; r++) {
+            dice = Math.floor(Math.random() * 6) + 1;
+            moves = getValidMoves(currentPlayer, dice);
+            if (moves.length > 0 || dice === 6) break;
+        }
+
+        if (!silent) {
+            document.getElementById('diceDisplay').textContent = dice;
+            document.getElementById('turnInfo').textContent = playerConfigs.at(currentPlayer).name + ' würfelt ' + dice;
+        }
+
+        if (moves.length > 0) {
+            const chosen = chooseMove(currentPlayer, moves);
+            pieces.at(currentPlayer).splice(chosen.pieceIdx, 1, chosen.to);
+            if (chosen.to <= 39) {
+                const newG = getGlobalPos(currentPlayer, chosen.to);
+                for (let p = 0; p < 4; p++) {
+                    if (p === currentPlayer) continue;
+                    for (let i = 0; i < 4; i++) {
+                        if (getGlobalPos(p, pieces.at(p).at(i)) === newG) {
+                            pieces.at(p).splice(i, 1, -1);
+                            stats.kills.splice(currentPlayer, 1, stats.kills.at(currentPlayer) + 1);
+                            if (!silent) logMsg('💥 ' + playerConfigs.at(currentPlayer).name + ' schlägt ' + playerConfigs.at(p).name);
+                        }
+                    }
+                }
+            }
+        }
+
+        if (pieces.at(currentPlayer).every(pos => pos >= 40)) {
+            stats.games++;
+            stats.wins.splice(currentPlayer, 1, stats.wins.at(currentPlayer) + 1);
+            if (!silent) {
+                logMsg('🏆 SIEG für ' + playerConfigs.at(currentPlayer).name);
+                renderPieces();
+                updateStatsUI();
+                togglePlay();
+            }
+            return true;
+        }
+
+        if (!silent) renderPieces();
+        if (dice !== 6) currentPlayer = (currentPlayer + 1) % 4;
+        return false;
+    }
+
+    function updateStatsUI() {
+        document.getElementById('totalGames').textContent = stats.games;
+        for (let p = 0; p < 4; p++) {
+            document.getElementById('wins-' + p).textContent = stats.wins.at(p);
+            const rate = stats.games > 0 ? ((stats.wins.at(p) / stats.games) * 100).toFixed(1) : 0;
+            document.getElementById('rate-' + p).textContent = rate + '%';
+            document.getElementById('kills-' + p).textContent = stats.kills.at(p);
+        }
+    }
+
+    function gameLoop() {
+        if (!isRunning) return;
+        if (!executeTurn(false)) {
+            timer = setTimeout(gameLoop, document.getElementById('speed').value);
+        }
+    }
+
+    function togglePlay() {
+        isRunning = !isRunning;
+        if (isRunning) {
+            if (pieces.at(currentPlayer).every(pos => pos >= 40)) resetGame();
+            gameLoop();
+        } else {
+            clearTimeout(timer);
+        }
+    }
+
+    function simulate100() {
+        if (isRunning) togglePlay();
+        for (let g = 0; g < 100; g++) {
+            resetGame();
+            let safety = 0;
+            while (safety++ < 5000 && !executeTurn(true)) {}
+        }
+        renderPieces();
+        updateStatsUI();
+        logMsg('⚡ 100 Spiele simuliert!');
+    }
+
+    initBoard();
+    
+resetGame();
+
+</script>
+
+</body>
+</html>
