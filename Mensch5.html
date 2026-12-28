@@ -1,0 +1,438 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<title>Mensch ärgere Dich nicht - 24-Spieler Liga &amp; Evolutionäre Simulation</title>
+<style>
+body { font-family: sans-serif; background: #f4f1ea; color: #333; margin: 0; padding: 20px; display: flex; flex-direction: column; align-items: center; }
+.container { display: flex; flex-wrap: wrap; gap: 30px; justify-content: center; }
+.board-container { background: #f9e4b7; padding: 15px; border-radius: 12px; border: 4px solid #8b5a2b; }
+.board { display: grid; grid-template-columns: repeat(11, 40px); grid-template-rows: repeat(11, 40px); gap: 4px; }
+.cell { width: 40px; height: 40px; border-radius: 50%; display: flex; align-items: center; justify-content: center; box-sizing: border-box; }
+.track { background: #fff; border: 2px solid #555; }
+.p0-bg { background: #e74c3c; border: 2px solid #962d22; }
+.p1-bg { background: #3498db; border: 2px solid #1f618d; }
+.p2-bg { background: #2ecc71; border: 2px solid #1e8449; }
+.p3-bg { background: #f1c40f; border: 2px solid #b7950b; }
+.piece { width: 28px; height: 28px; border-radius: 50%; border: 2px solid #fff; color: #fff; font-weight: bold; display: flex; align-items: center; justify-content: center; box-shadow: 0 2px 4px rgba(0,0,0,0.5); }
+.piece.p0 { background: #c0392b; }
+.piece.p1 { background: #2980b9; }
+.piece.p2 { background: #27ae60; }
+.piece.p3 { background: #f39c12; }
+.panel { background: #fff; padding: 20px; border-radius: 12px; width: 560px; display: flex; flex-direction: column; gap: 11px; box-shadow: 0 4px 12px rgba(0,0,0,0.1); }
+.controls { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+button { padding: 9px 12px; font-weight: bold; border: none; border-radius: 6px; cursor: pointer; background: #2c3e50; color: #fff; font-size: 13px; }
+button:hover { opacity: 0.9; }
+button.fast { background: #e67e22; }
+button.reset-stat { background: #7f8c8d; }
+.info-box { background: #eef7fa; border: 1px solid #b3e5fc; padding: 9px 12px; border-radius: 8px; font-size: 13px; }
+.dice-box { display: flex; align-items: center; gap: 15px; padding: 10px; background: #ecf0f1; border-radius: 8px; font-weight: bold; font-size: 13px; }
+.dice { width: 40px; height: 40px; background: #fff; border: 2px solid #333; border-radius: 8px; display: flex; align-items: center; justify-content: center; font-size: 22px; flex-shrink: 0; }
+table { width: 100%; border-collapse: collapse; font-size: 13px; }
+th, td { padding: 6px 7px; text-align: left; border-bottom: 1px solid #ddd; }
+.log { height: 115px; overflow-y: auto; background: #222; color: #0f0; font-family: monospace; font-size: 12px; padding: 10px; border-radius: 6px; }
+</style>
+</head>
+<body>
+<h1>Mensch ärgere Dich nicht – 24-Spieler-Liga (4 pro Typ)</h1>
+<div class="container">
+<div class="board-container"><div class="board" id="board"></div></div>
+<div class="panel">
+<div class="controls">
+<button onclick="togglePlay()">Start / Pause</button>
+<button onclick="resetGame(false)">Nächstes Ligaspiel</button>
+<button class="fast" onclick="simulateSeason()">100 Spieltage (600 Spiele)</button>
+<button class="reset-stat" onclick="resetStats()">Liga-Reset</button>
+</div>
+<div class="info-box">
+<b>Liga-Modus:</b> 24 Spieler (je 4 Klone pro Strategie). An jedem Spieltag spielen alle 24 Spieler in 6 zufällig gelosten 4er-Gruppen (inkl. Spiegel-Duellen wie z. B. 3x Typ A gegen 1x KI-2).
+</div>
+<div class="controls">
+<span>Tempo:</span>
+<input type="range" id="speed" min="1" max="500" value="150" style="direction: rtl; flex: 1;">
+</div>
+<div class="dice-box">
+<div class="dice" id="diceDisplay">-</div>
+<div id="turnInfo">Bereit zum Liga-Start...</div>
+</div>
+<h3>Liga-Tabelle (Spieltage: <span id="matchdays">0</span> | Spiele: <span id="totalGames">0</span>)</h3>
+<table>
+<thead><tr><th>Strategie-Typ (je 4 Spieler)</th><th>Einsätze</th><th>Siege</th><th>Quote</th><th>Schläge</th><th>Bester Klon</th></tr></thead>
+<tbody>
+<tr><td><b>A:</b> Vorderste Figur</td><td id="played-0">0</td><td id="wins-0">0</td><td id="rate-0">0%</td><td id="kills-0">0</td><td id="best-0">-</td></tr>
+<tr><td><b>B:</b> Letzte Figur</td><td id="played-1">0</td><td id="wins-1">0</td><td id="rate-1">0%</td><td id="kills-1">0</td><td id="best-1">-</td></tr>
+<tr><td><b>C:</b> Zufällige Figur</td><td id="played-2">0</td><td id="wins-2">0</td><td id="rate-2">0%</td><td id="kills-2">0</td><td id="best-2">-</td></tr>
+<tr><td><b>D:</b> Jäger / Verfolger</td><td id="played-3">0</td><td id="wins-3">0</td><td id="rate-3">0%</td><td id="kills-3">0</td><td id="best-3">-</td></tr>
+<tr style="background: #fffde7;"><td><b>E:</b> KI-1 (Taktik &amp; Flucht)</td><td id="played-4">0</td><td id="wins-4">0</td><td id="rate-4">0%</td><td id="kills-4">0</td><td id="best-4">-</td></tr>
+<tr style="background: #e8f5e9;"><td><b>F:</b> KI-2 (Fokus &amp; Ziel)</td><td id="played-5">0</td><td id="wins-5">0</td><td id="rate-5">0%</td><td id="kills-5">0</td><td id="best-5">-</td></tr>
+</tbody>
+</table>
+<div class="log" id="gameLog"></div>
+</div>
+</div>
+
+<script>
+const rawTrack = "4,0|4,1|4,2|4,3|4,4|3,4|2,4|1,4|0,4|0,5|0,6|1,6|2,6|3,6|4,6|4,7|4,8|4,9|4,10|5,10|6,10|6,9|6,8|6,7|6,6|7,6|8,6|9,6|10,6|10,5|10,4|9,4|8,4|7,4|6,4|6,3|6,2|6,1|6,0|5,0";
+const mainTrackCoords = rawTrack.split("|").map(p => p.split(",").map(Number));
+const parseCoords = s => s.split("|").map(p => p.split(",").map(Number));
+
+const boardSeats = Array.of(
+    { label: "Rot",  color: "p0", startOffset: 0,  base: parseCoords("0,0|0,1|1,0|1,1"),   home: parseCoords("5,1|5,2|5,3|5,4") },
+    { label: "Blau", color: "p1", startOffset: 10, base: parseCoords("0,9|0,10|1,9|1,10"), home: parseCoords("1,5|2,5|3,5|4,5") },
+    { label: "Grün", color: "p2", startOffset: 20, base: parseCoords("9,9|9,10|10,9|10,10"),home: parseCoords("5,9|5,8|5,7|5,6") },
+    { label: "Gelb", color: "p3", startOffset: 30, base: parseCoords("9,0|9,1|10,0|10,1"), home: parseCoords("9,5|8,5|7,5|6,5") }
+);
+
+const typePrefixes = Array.of("A", "B", "C", "D", "E", "F");
+const strategyNames = Array.of("A (Vorderste)", "B (Letzte)", "C (Zufall)", "D (Jäger)", "E (KI-1 Taktik)", "F (KI-2 Fokus)");
+
+// 24 Liga-Spieler aufbauen (id 0..23, type 0..5, clone 1..4)
+let leaguePlayers = new Array();
+for (let t = 0; t < 6; t++) {
+    for (let c = 1; c <= 4; c++) {
+        leaguePlayers.push({ id: t * 4 + (c - 1), type: t, name: typePrefixes.at(t) + c, played: 0, wins: 0, kills: 0 });
+    }
+}
+
+let matchdayQueue = new Array();
+let activeTable = Array.of(0, 1, 2, 3);
+let pieces = new Array();
+let currentSeat = 0;
+let isRunning = false;
+let timer = null;
+let totalGames = 0;
+let matchdays = 0;
+
+function generateMatchday() {
+    let pool = Array.from({ length: 24 }, (_, idx) => idx);
+    for (let i = 23; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        const tmp = pool.at(i);
+        pool.splice(i, 1, pool.at(j));
+        pool.splice(j, 1, tmp);
+    }
+    for (let m = 0; m < 6; m++) {
+        matchdayQueue.push(pool.slice(m * 4, m * 4 + 4));
+    }
+    matchdays++;
+}
+
+function initBoard() {
+    const board = document.getElementById('board');
+    board.textContent = '';
+    for (let r = 0; r < 11; r++) {
+        for (let c = 0; c < 11; c++) {
+            const cell = document.createElement('div');
+            cell.className = 'cell';
+            cell.id = 'cell-' + r + '-' + c;
+            board.appendChild(cell);
+        }
+    }
+    mainTrackCoords.forEach((coord, idx) => {
+        const cell = document.getElementById('cell-' + coord.at(0) + '-' + coord.at(1));
+        cell.classList.add('track');
+        if (idx === 0) cell.classList.add('p0-bg');
+        if (idx === 10) cell.classList.add('p1-bg');
+        if (idx === 20) cell.classList.add('p2-bg');
+        if (idx === 30) cell.classList.add('p3-bg');
+    });
+    boardSeats.forEach(seat => {
+        seat.base.forEach(c => document.getElementById('cell-' + c.at(0) + '-' + c.at(1)).classList.add(seat.color + '-bg'));
+        seat.home.forEach(c => document.getElementById('cell-' + c.at(0) + '-' + c.at(1)).classList.add(seat.color + '-bg'));
+    });
+}
+
+function resetStats() {
+    totalGames = 0;
+    matchdays = 0;
+    matchdayQueue = new Array();
+    leaguePlayers.forEach(p => { p.played = 0; p.wins = 0; p.kills = 0; });
+    updateStatsUI();
+    logMsg('Liga-Statistik vollständig zurückgesetzt.');
+}
+
+function resetGame(silent) {
+    if (matchdayQueue.length === 0) {
+        generateMatchday();
+    }
+    activeTable = matchdayQueue.shift();
+    pieces = Array.of(Array.of(-1,-1,-1,-1), Array.of(-1,-1,-1,-1), Array.of(-1,-1,-1,-1), Array.of(-1,-1,-1,-1));
+    currentSeat = 0;
+    if (!silent) {
+        document.getElementById('gameLog').textContent = '';
+        const names = activeTable.map(id => leaguePlayers.at(id).name).join(' vs. ');
+        logMsg('Spieltag ' + matchdays + ': ' + names);
+        renderPieces();
+    }
+}
+
+function getGlobalPos(seatIdx, relPos) {
+    if (relPos < 0 || relPos > 39) return -1;
+    return (boardSeats.at(seatIdx).startOffset + relPos) % 40;
+}
+
+function renderPieces() {
+    document.querySelectorAll('.piece').forEach(el => el.remove());
+    for (let s = 0; s < 4; s++) {
+        const pObj = leaguePlayers.at(activeTable.at(s));
+        for (let i = 0; i < 4; i++) {
+            const pos = pieces.at(s).at(i);
+            let coord = pos === -1 ? boardSeats.at(s).base.at(i) : (pos <= 39 ? mainTrackCoords.at(getGlobalPos(s, pos)) : boardSeats.at(s).home.at(pos - 40));
+            const cell = document.getElementById('cell-' + coord.at(0) + '-' + coord.at(1));
+            const pieceEl = document.createElement('div');
+            pieceEl.className = 'piece p' + s;
+            pieceEl.textContent = pObj.name;
+            pieceEl.style.fontSize = '10px';
+            cell.appendChild(pieceEl);
+        }
+    }
+}
+
+function logMsg(msg) {
+    const log = document.getElementById('gameLog');
+    const line = document.createElement('div');
+    line.textContent = msg;
+    log.appendChild(line);
+    log.scrollTop = log.scrollHeight;
+}
+
+function getValidMoves(seatIdx, dice) {
+    const pPieces = pieces.at(seatIdx);
+    const hasBase = pPieces.includes(-1);
+    const onStart = pPieces.indexOf(0);
+    let moves = new Array();
+
+    if (dice === 6 && hasBase) {
+        if (onStart === -1) return Array.of({ pieceIdx: pPieces.indexOf(-1), from: -1, to: 0 });
+        if (!pPieces.includes(6)) return Array.of({ pieceIdx: onStart, from: 0, to: 6 });
+    }
+
+    for (let i = 0; i < 4; i++) {
+        const pos = pPieces.at(i);
+        if (pos === -1) continue;
+        const target = pos + dice;
+        if (target > 43 || pPieces.includes(target)) continue;
+        if (target >= 40) {
+            let blocked = false;
+            for (let st = Math.max(40, pos + 1); st <= target; st++) {
+                if (pPieces.includes(st)) blocked = true;
+            }
+            if (blocked) continue;
+        }
+        moves.push({ pieceIdx: i, from: pos, to: target });
+    }
+    return moves;
+}
+
+function isThreatened(mySeat, myGlobalPos) {
+    if (myGlobalPos === -1) return false;
+    for (let s = 0; s < 4; s++) {
+        if (s === mySeat) continue;
+        for (let i = 0; i < 4; i++) {
+            const eg = getGlobalPos(s, pieces.at(s).at(i));
+            if (eg !== -1) {
+                const distBehind = (myGlobalPos - eg + 40) % 40;
+                if (distBehind >= 1 && distBehind <= 6) return true;
+            }
+        }
+    }
+    return false;
+}
+
+function chooseMove(seatIdx, moves) {
+    if (moves.length === 1) return moves.at(0);
+    const stratId = leaguePlayers.at(activeTable.at(seatIdx)).type;
+
+    if (stratId === 0) return moves.reduce((a, b) => b.from > a.from ? b : a);
+    if (stratId === 1) return moves.reduce((a, b) => b.from < a.from ? b : a);
+    if (stratId === 2) return moves.at(Math.floor(Math.random() * moves.length));
+
+    if (stratId === 3) {
+        for (let m of moves) {
+            if (m.to <= 39 && isEnemyAt(seatIdx, getGlobalPos(seatIdx, m.to))) return m;
+        }
+        let best = null, minD = 999;
+        for (let m of moves) {
+            if (m.to <= 39) {
+                const d = getDistEnemy(seatIdx, getGlobalPos(seatIdx, m.to));
+                if (d < minD) { minD = d; best = m; }
+            }
+        }
+        if (best && minD <= 15) return best;
+        return moves.at(Math.floor(Math.random() * moves.length));
+    }
+
+    if (stratId === 4) {
+        for (let m of moves) {
+            if (m.to <= 39 && isEnemyAt(seatIdx, getGlobalPos(seatIdx, m.to))) return m;
+        }
+        for (let m of moves) {
+            if (m.from <= 39 && m.to >= 40) return m;
+        }
+        for (let m of moves) {
+            if (m.from >= 0 && m.from <= 39) {
+                const curG = getGlobalPos(seatIdx, m.from);
+                const newG = m.to <= 39 ? getGlobalPos(seatIdx, m.to) : -1;
+                if (isThreatened(seatIdx, curG) && !isThreatened(seatIdx, newG)) return m;
+            }
+        }
+        const safeMoves = moves.filter(m => m.to > 39 || !isThreatened(seatIdx, getGlobalPos(seatIdx, m.to)));
+        if (safeMoves.length > 0) return safeMoves.reduce((a, b) => b.from > a.from ? b : a);
+        return moves.reduce((a, b) => b.from > a.from ? b : a);
+    }
+
+    if (stratId === 5) {
+        for (let m of moves) {
+            if (m.from <= 39 && m.to >= 40) return m;
+        }
+        const frontMove = moves.reduce((a, b) => b.from > a.from ? b : a);
+        if (frontMove.to <= 39 && isEnemyAt(seatIdx, getGlobalPos(seatIdx, frontMove.to))) {
+            return frontMove;
+        }
+        for (let m of moves) {
+            if (m.from >= 15 && m.to <= 39 && isEnemyAt(seatIdx, getGlobalPos(seatIdx, m.to))) {
+                return m;
+            }
+        }
+        return frontMove;
+    }
+}
+
+function isEnemyAt(mySeat, gPos) {
+    for (let s = 0; s < 4; s++) {
+        if (s === mySeat) continue;
+        for (let i = 0; i < 4; i++) if (getGlobalPos(s, pieces.at(s).at(i)) === gPos) return true;
+    }
+    return false;
+}
+
+function getDistEnemy(mySeat, myG) {
+    let minD = 999;
+    for (let s = 0; s < 4; s++) {
+        if (s === mySeat) continue;
+        for (let i = 0; i < 4; i++) {
+            const eg = getGlobalPos(s, pieces.at(s).at(i));
+            if (eg !== -1) {
+                const d = (eg - myG + 40) % 40;
+                if (d > 0 && d < minD) minD = d;
+            }
+        }
+    }
+    return minD;
+}
+
+function executeTurn(silent) {
+    const pPieces = pieces.at(currentSeat);
+    const active = pPieces.some(pos => pos >= 0 && pos <= 39);
+    const rolls = active ? 1 : 3;
+    let dice = 0, moves = new Array();
+
+    for (let r = 0; r < rolls; r++) {
+        dice = Math.floor(Math.random() * 6) + 1;
+        moves = getValidMoves(currentSeat, dice);
+        if (moves.length > 0 || dice === 6) break;
+    }
+
+    const activePlayer = leaguePlayers.at(activeTable.at(currentSeat));
+
+    if (!silent) {
+        document.getElementById('diceDisplay').textContent = dice;
+        document.getElementById('turnInfo').textContent = activePlayer.name + ' (' + strategyNames.at(activePlayer.type) + ') würfelt ' + dice;
+    }
+
+    if (moves.length > 0) {
+        const chosen = chooseMove(currentSeat, moves);
+        pieces.at(currentSeat).splice(chosen.pieceIdx, 1, chosen.to);
+        if (chosen.to <= 39) {
+            const newG = getGlobalPos(currentSeat, chosen.to);
+            for (let s = 0; s < 4; s++) {
+                if (s === currentSeat) continue;
+                for (let i = 0; i < 4; i++) {
+                    if (getGlobalPos(s, pieces.at(s).at(i)) === newG) {
+                        pieces.at(s).splice(i, 1, -1);
+                        activePlayer.kills++;
+                        if (!silent) logMsg(activePlayer.name + ' schlägt ' + leaguePlayers.at(activeTable.at(s)).name);
+                    }
+                }
+            }
+        }
+    }
+
+    if (pieces.at(currentSeat).every(pos => pos >= 40)) {
+        totalGames++;
+        for (let s = 0; s < 4; s++) {
+            leaguePlayers.at(activeTable.at(s)).played++;
+        }
+        activePlayer.wins++;
+        if (!silent) {
+            logMsg('SIEG für ' + activePlayer.name + ' (' + strategyNames.at(activePlayer.type) + ')!');
+            renderPieces();
+            updateStatsUI();
+            togglePlay();
+        }
+        return true;
+    }
+
+    if (!silent) renderPieces();
+    if (dice !== 6) currentSeat = (currentSeat + 1) % 4;
+    return false;
+}
+
+function updateStatsUI() {
+    document.getElementById('matchdays').textContent = matchdays;
+    document.getElementById('totalGames').textContent = totalGames;
+    for (let t = 0; t < 6; t++) {
+        const group = leaguePlayers.filter(p => p.type === t);
+        const sumPlayed = group.reduce((acc, p) => acc + p.played, 0);
+        const sumWins = group.reduce((acc, p) => acc + p.wins, 0);
+        const sumKills = group.reduce((acc, p) => acc + p.kills, 0);
+        const bestClone = group.reduce((a, b) => b.wins > a.wins ? b : a);
+
+        document.getElementById('played-' + t).textContent = sumPlayed;
+        document.getElementById('wins-' + t).textContent = sumWins;
+        const rate = sumPlayed > 0 ? ((sumWins / sumPlayed) * 100).toFixed(1) : 0;
+        document.getElementById('rate-' + t).textContent = rate + '%';
+        document.getElementById('kills-' + t).textContent = sumKills;
+        document.getElementById('best-' + t).textContent = bestClone.played > 0 ? (bestClone.name + ' (' + bestClone.wins + 'S)') : '-';
+    }
+}
+
+function gameLoop() {
+    if (!isRunning) return;
+    if (!executeTurn(false)) {
+        timer = setTimeout(gameLoop, document.getElementById('speed').value);
+    }
+}
+
+function togglePlay() {
+    isRunning = !isRunning;
+    if (isRunning) {
+        if (pieces.at(currentSeat).every(pos => pos >= 40)) resetGame(false);
+        gameLoop();
+    } else {
+        clearTimeout(timer);
+    }
+}
+
+function simulateSeason() {
+    if (isRunning) togglePlay();
+    const gamesToRun = 600;
+    for (let g = 0; g < gamesToRun; g++) {
+        resetGame(true);
+        let safety = 0;
+        while (safety++ < 5000 && !executeTurn(true)) {}
+    }
+    renderPieces();
+    updateStatsUI();
+    logMsg('100 Spieltage (600 Spiele, 100 pro Klon) simuliert!');
+}
+
+initBoard();
+resetGame(false);
+</script>
+</body>
+</html>
+
+
+
+
