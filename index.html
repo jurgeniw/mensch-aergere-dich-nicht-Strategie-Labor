@@ -7,6 +7,31 @@
 <body>
 <h1>Mensch ärgere Dich nicht – Strategie-Labor</h1>
 
+<h3>Das große „Mensch ärgere Dich nicht“-Strategie-Experiment</h3>
+
+<p>
+Ein Simulator, um zu zeigen, was die beste Strategie beim Mensch Ärgere Dich Nicht Spiel ist.
+<br>
+In diesem Simulationsprojekt haben wir den deutschen Brettspiel-Klassiker in ein vollautomatisches HTML-Strategielabor verwandelt, um herauszufinden, welche Spielweise langfristig wirklich gewinnt.
+</p>
+
+<h3>Der Weg zum Ergebnis</h3>
+<p>
+Vom 4er-Brett zur 24-Spieler-Liga: <br>
+Um Sitzplatzvorteile und bestimmte Tischkonstellationen auszuschließen, wurde das Labor schrittweise erweitert – bis hin zu einer fairen Liga mit 24 Spielern (jeweils 4 Klone pro Strategietyp) und zufällig gelosten Spieltagen.
+<br><br>
+Die 6 getesteten Spielertypen:
+<ul>
+<li> Typ A (Sprinter): Zieht kompromisslos immer die vorderste Figur.</li>
+<li> Typ B (Karawane): Zieht immer die hinterste Figur. </li>
+<li> Typ C (Zufall): Wählt rein zufällig unter allen regelkonformen Zügen.</li>
+<li> Typ D (Jäger): Verfolgt und schlägt bevorzugt gegnerische Figuren.</li>
+<li> Typ E (KI-1 – Taktik & Flucht): Weicht Verfolgern aus, schlägt bei Gelegenheit und rettet ins Ziel.</li>
+<li>Typ F (KI-2 – Fokus & Ziel): Konzentriert sich wie Typ A auf die Spitze, nutzt aber direkte Ziel-Einläufe und vordere Schlagchancen.</li>
+</ul>
+</p>
+
+<h3>Die Simulationen selbst ausprobieren</h3>
 <a href="./Mensch.html">Simulation mit 4 Spielertypen</a>
 <br>
 <a href="./Mensch2.html">Simulation mit Platztausch</a>
@@ -17,5 +42,23 @@
 <br>
 <a href="./Mensch5.html">Simulation komplett mit 4 Klonen der jeweiligen Typen</a>
 <br>
+
+<h3>Das Endergebnis (nach 10.000 Partien pro Strategietyp)</h3>
+<table>
+<tr><td>Rang</td> <td>Strategietyp </td><td>Siegquote </td><td>Schläge</td> <td>Erkenntnis</td></tr>
+
+<tr><td>1.</td><td>Typ F (KI-2: Fokus & Ziel) </td><td align="right">44,3 %</td> <td align="right">85.774 </td><td>Minimale Optimierung an der Spitze</td></tr>
+<tr><td>2.</td><td>Typ A (Vorderste Figur) </td><td align="right">44,3 %</td> <td align="right">85.435 </td><td>Praktisch gleichauf – das reine Optimum</td></tr>
+<tr><td>3.</td><td>Typ E (KI-1: Taktik & Flucht)</td> <td align="right">36,3 %</td> <td align="right">131.916</td> <td>Ausweichen und Jagen kosten wertvolles Tempo</td></tr>
+<tr><td>4.</td><td>Typ C (Zufällige Figur)</td> <td align="right">14,5 % </td><td align="right">91.744 </td><td>Der Referenzwert für planloses Spielen</td></tr>
+<tr><td>5.</td><td>Typ D (Jäger / Verfolger)</td> <td align="right">8,2 %</td> <td align="right">156.944 </td><td>Die meisten Abschüsse, aber kaum Ziel-Fortschritt</td></tr>
+<tr><td>6.</td><td>Typ B (Letzte Figur)</td> <td align="right">2,4 % </td><td align="right">96.556 </td><td>Dauerhaft im Kreuzfeuer, keine Figur kommt an</td></tr>
+</table>
+
+<h3>Die wichtigste Lektion für den nächsten Spieleabend</h3>
+
+
+Bei Mensch ärgere Dich nicht verliert man nicht durch Pech, sondern durch Ablenkung: Wer gegnerische Figuren jagt oder hintere Figuren vorsichtig in Sicherheit bringt, verliert wertvolle Züge und bietet eine größere Angriffsfläche. Stumpf und konsequent immer die vorderste Figur ins Ziel zu bringen, ist mathematisch nahezu unschlagbar.
+
 </body>
 </html>
