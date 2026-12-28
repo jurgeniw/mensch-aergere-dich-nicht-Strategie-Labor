@@ -1,0 +1,472 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<title>Mensch ärgere Dich nicht - 6er Turnier &amp; Doppel-KI Labor</title>
+<style>
+body { font-family: sans-serif; background: #f4f1ea; color: #333; margin: 0; padding: 20px; display: flex; flex-direction: column; align-items: center; }
+.container { display: flex; flex-wrap: wrap; gap: 30px; justify-content: center; }
+.board-container { background: #f9e4b7; padding: 15px; border-radius: 12px; border: 4px solid #8b5a2b; }
+.board { display: grid; grid-template-columns: repeat(11, 40px); grid-template-rows: repeat(11, 40px); gap: 4px; }
+.cell { width: 40px; height: 40px; border-radius: 50%; display: flex; align-items: center; justify-content: center; box-sizing: border-box; }
+.track { background: #fff; border: 2px solid #555; }
+.p0-bg { background: #e74c3c; border: 2px solid #962d22; }
+.p1-bg { background: #3498db; border: 2px solid #1f618d; }
+.p2-bg { background: #2ecc71; border: 2px solid #1e8449; }
+.p3-bg { background: #f1c40f; border: 2px solid #b7950b; }
+.piece { width: 28px; height: 28px; border-radius: 50%; border: 2px solid #fff; color: #fff; font-weight: bold; display: flex; align-items: center; justify-content: center; box-shadow: 0 2px 4px rgba(0,0,0,0.5); }
+.piece.p0 { background: #c0392b; }
+.piece.p1 { background: #2980b9; }
+.piece.p2 { background: #27ae60; }
+.piece.p3 { background: #f39c12; }
+.panel { background: #fff; padding: 20px; border-radius: 12px; width: 540px; display: flex; flex-direction: column; gap: 11px; box-shadow: 0 4px 12px rgba(0,0,0,0.1); }
+.controls { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+button { padding: 9px 12px; font-weight: bold; border: none; border-radius: 6px; cursor: pointer; background: #2c3e50; color: #fff; font-size: 13px; }
+button:hover { opacity: 0.9; }
+button.fast { background: #e67e22; }
+button.seat { background: #8e44ad; }
+button.reset-stat { background: #7f8c8d; }
+.seat-box { background: #f3e5f5; border: 1px solid #ce93d8; padding: 10px; border-radius: 8px; font-size: 13px; display: flex; flex-direction: column; gap: 6px; }
+.dice-box { display: flex; align-items: center; gap: 15px; padding: 10px; background: #ecf0f1; border-radius: 8px; font-weight: bold; }
+.dice { width: 40px; height: 40px; background: #fff; border: 2px solid #333; border-radius: 8px; display: flex; align-items: center; justify-content: center; font-size: 22px; }
+table { width: 100%; border-collapse: collapse; font-size: 13px; }
+th, td { padding: 6px 7px; text-align: left; border-bottom: 1px solid #ddd; }
+.seat-tag { display: inline-block; padding: 2px 6px; border-radius: 4px; color: #fff; font-weight: bold; font-size: 11px; }
+.pause-tag { display: inline-block; padding: 2px 6px; border-radius: 4px; background: #95a5a6; color: #fff; font-weight: bold; font-size: 11px; }
+.log { height: 115px; overflow-y: auto; background: #222; color: #0f0; font-family: monospace; font-size: 12px; padding: 10px; border-radius: 6px; }
+</style>
+</head>
+<body>
+<h1>Mensch ärgere Dich nicht – 6er Turnier &amp; Doppel-KI</h1>
+<div class="container">
+<div class="board-container"><div class="board" id="board"></div></div>
+<div class="panel">
+<div class="controls">
+<button onclick="togglePlay()">Start / Pause</button>
+<button onclick="resetGame(false)">Nächstes Spiel</button>
+<button class="fast" onclick="simulate150()">150 Turnierspiele (je 100)</button>
+<button class="reset-stat" onclick="resetStats()">Statistik 0</button>
+</div>
+<div class="seat-box">
+<div class="controls">
+<button class="seat" onclick="nextCombination()">Nächste 4er-Paarung</button>
+<button class="seat" onclick="shuffleSeats(false)">Sitzplätze mischen</button>
+</div>
+<label style="cursor: pointer; display: flex; align-items: center; gap: 6px;">
+<input type="checkbox" id="autoShuffle" checked>
+<span><b>Fairness-Modus:</b> Alle 15 Kombinationen rotieren &amp; Plätze mischen</span>
+</label>
+</div>
+<div class="controls">
+<span>Tempo:</span>
+<input type="range" id="speed" min="1" max="500" value="150" style="direction: rtl; flex: 1;">
+</div>
+<div class="dice-box">
+<div class="dice" id="diceDisplay">-</div>
+<div id="turnInfo">Bereit zum 6er-Turnier...</div>
+</div>
+<h3>Turnier-Tabelle (Gesamtspiele: <span id="totalGames">0</span>)</h3>
+<table>
+<thead><tr><th>Strategie</th><th>Status / Platz</th><th>Gespielt</th><th>Siege</th><th>Quote</th><th>Schläge</th></tr></thead>
+<tbody>
+<tr><td><b>A:</b> Vorderste Figur</td><td id="seat-0">-</td><td id="played-0">0</td><td id="wins-0">0</td><td id="rate-0">0%</td><td id="kills-0">0</td></tr>
+<tr><td><b>B:</b> Letzte Figur</td><td id="seat-1">-</td><td id="played-1">0</td><td id="wins-1">0</td><td id="rate-1">0%</td><td id="kills-1">0</td></tr>
+<tr><td><b>C:</b> Zufällige Figur</td><td id="seat-2">-</td><td id="played-2">0</td><td id="wins-2">0</td><td id="rate-2">0%</td><td id="kills-2">0</td></tr>
+<tr><td><b>D:</b> Jäger / Verfolger</td><td id="seat-3">-</td><td id="played-3">0</td><td id="wins-3">0</td><td id="rate-3">0%</td><td id="kills-3">0</td></tr>
+<tr style="background: #fffde7;"><td><b>E:</b> KI-1 (Taktik &amp; Flucht)</td><td id="seat-4">-</td><td id="played-4">0</td><td id="wins-4">0</td><td id="rate-4">0%</td><td id="kills-4">0</td></tr>
+<tr style="background: #e8f5e9;"><td><b>F:</b> KI-2 (Fokus &amp; Ziel)</td><td id="seat-5">-</td><td id="played-5">0</td><td id="wins-5">0</td><td id="rate-5">0%</td><td id="kills-5">0</td></tr>
+</tbody>
+</table>
+<div class="log" id="gameLog"></div>
+</div>
+</div>
+
+<script>
+const rawTrack = "4,0|4,1|4,2|4,3|4,4|3,4|2,4|1,4|0,4|0,5|0,6|1,6|2,6|3,6|4,6|4,7|4,8|4,9|4,10|5,10|6,10|6,9|6,8|6,7|6,6|7,6|8,6|9,6|10,6|10,5|10,4|9,4|8,4|7,4|6,4|6,3|6,2|6,1|6,0|5,0";
+const mainTrackCoords = rawTrack.split("|").map(p => p.split(",").map(Number));
+const parseCoords = s => s.split("|").map(p => p.split(",").map(Number));
+
+const boardSeats = Array.of(
+    { label: "Rot (Oben L)",   color: "p0", startOffset: 0,  base: parseCoords("0,0|0,1|1,0|1,1"),   home: parseCoords("5,1|5,2|5,3|5,4") },
+    { label: "Blau (Oben R)",  color: "p1", startOffset: 10, base: parseCoords("0,9|0,10|1,9|1,10"), home: parseCoords("1,5|2,5|3,5|4,5") },
+    { label: "Grün (Unten R)", color: "p2", startOffset: 20, base: parseCoords("9,9|9,10|10,9|10,10"),home: parseCoords("5,9|5,8|5,7|5,6") },
+    { label: "Gelb (Unten L)", color: "p3", startOffset: 30, base: parseCoords("9,0|9,1|10,0|10,1"), home: parseCoords("9,5|8,5|7,5|6,5") }
+);
+
+const strategyNames = Array.of("A (Vorderste)", "B (Letzte)", "C (Zufall)", "D (Jäger)", "E (KI-1 Taktik)", "F (KI-2 Fokus)");
+
+// Alle 15 möglichen 4er-Kombinationen aus 6 Spielern (0..5)
+const allCombinations = "0,1,2,3|0,1,2,4|0,1,2,5|0,1,3,4|0,1,3,5|0,1,4,5|0,2,3,4|0,2,3,5|0,2,4,5|0,3,4,5|1,2,3,4|1,2,3,5|1,2,4,5|1,3,4,5|2,3,4,5".split("|").map(s => s.split(",").map(Number));
+
+let comboIndex = 0;
+let seatToStrategy = Array.of(0, 1, 2, 3);
+let pieces = new Array();
+let currentSeat = 0;
+let isRunning = false;
+let timer = null;
+let stats = { games: 0, played: Array.of(0,0,0,0,0,0), wins: Array.of(0,0,0,0,0,0), kills: Array.of(0,0,0,0,0,0) };
+
+function initBoard() {
+    const board = document.getElementById('board');
+    board.textContent = '';
+    for (let r = 0; r < 11; r++) {
+        for (let c = 0; c < 11; c++) {
+            const cell = document.createElement('div');
+            cell.className = 'cell';
+            cell.id = 'cell-' + r + '-' + c;
+            board.appendChild(cell);
+        }
+    }
+    mainTrackCoords.forEach((coord, idx) => {
+        const cell = document.getElementById('cell-' + coord.at(0) + '-' + coord.at(1));
+        cell.classList.add('track');
+        if (idx === 0) cell.classList.add('p0-bg');
+        if (idx === 10) cell.classList.add('p1-bg');
+        if (idx === 20) cell.classList.add('p2-bg');
+        if (idx === 30) cell.classList.add('p3-bg');
+    });
+    boardSeats.forEach(seat => {
+        seat.base.forEach(c => document.getElementById('cell-' + c.at(0) + '-' + c.at(1)).classList.add(seat.color + '-bg'));
+        seat.home.forEach(c => document.getElementById('cell-' + c.at(0) + '-' + c.at(1)).classList.add(seat.color + '-bg'));
+    });
+}
+
+function updateSeatDisplay() {
+    for (let st = 0; st < 6; st++) {
+        const cell = document.getElementById('seat-' + st);
+        cell.textContent = '';
+        const seatIdx = seatToStrategy.indexOf(st);
+        if (seatIdx === -1) {
+            const pBadge = document.createElement('span');
+            pBadge.className = 'pause-tag';
+            pBadge.textContent = 'PAUSIERT';
+            cell.appendChild(pBadge);
+        } else {
+            const badge = document.createElement('span');
+            badge.className = 'seat-tag ' + boardSeats.at(seatIdx).color + '-bg';
+            badge.textContent = boardSeats.at(seatIdx).label;
+            cell.appendChild(badge);
+        }
+    }
+}
+
+function setCombination(idx) {
+    comboIndex = idx % 15;
+    seatToStrategy = allCombinations.at(comboIndex).slice();
+}
+
+function nextCombination() {
+    setCombination(comboIndex + 1);
+    updateSeatDisplay();
+    logMsg('Turnier-Paarung #' + (comboIndex + 1) + ' von 15 aktiv.');
+}
+
+function shuffleSeats(silent) {
+    for (let i = 3; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        const temp = seatToStrategy.at(i);
+        seatToStrategy.splice(i, 1, seatToStrategy.at(j));
+        seatToStrategy.splice(j, 1, temp);
+    }
+    if (!silent) {
+        updateSeatDisplay();
+        logMsg('Sitzplätze der 4 aktiven Spieler gemischt.');
+    }
+}
+
+function resetStats() {
+    stats = { games: 0, played: Array.of(0,0,0,0,0,0), wins: Array.of(0,0,0,0,0,0), kills: Array.of(0,0,0,0,0,0) };
+    updateStatsUI();
+    logMsg('Turnier-Statistik zurückgesetzt.');
+}
+
+function resetGame(silent) {
+    if (document.getElementById('autoShuffle').checked && stats.games > 0) {
+        setCombination(stats.games);
+        shuffleSeats(true);
+        if (!silent) updateSeatDisplay();
+    }
+    pieces = Array.of(Array.of(-1,-1,-1,-1), Array.of(-1,-1,-1,-1), Array.of(-1,-1,-1,-1), Array.of(-1,-1,-1,-1));
+    currentSeat = 0;
+    if (!silent) {
+        document.getElementById('gameLog').textContent = '';
+        logMsg('Neues Spiel (Paarung #' + (comboIndex + 1) + '/15)');
+        renderPieces();
+    }
+}
+
+function getGlobalPos(seatIdx, relPos) {
+    if (relPos < 0 || relPos > 39) return -1;
+    return (boardSeats.at(seatIdx).startOffset + relPos) % 40;
+}
+
+function renderPieces() {
+    document.querySelectorAll('.piece').forEach(el => el.remove());
+    for (let s = 0; s < 4; s++) {
+        for (let i = 0; i < 4; i++) {
+            const pos = pieces.at(s).at(i);
+            let coord = pos === -1 ? boardSeats.at(s).base.at(i) : (pos <= 39 ? mainTrackCoords.at(getGlobalPos(s, pos)) : boardSeats.at(s).home.at(pos - 40));
+            const cell = document.getElementById('cell-' + coord.at(0) + '-' + coord.at(1));
+            const pieceEl = document.createElement('div');
+            pieceEl.className = 'piece p' + s;
+            pieceEl.textContent = i + 1;
+            cell.appendChild(pieceEl);
+        }
+    }
+}
+
+function logMsg(msg) {
+    const log = document.getElementById('gameLog');
+    const line = document.createElement('div');
+    line.textContent = msg;
+    log.appendChild(line);
+    log.scrollTop = log.scrollHeight;
+}
+
+function getValidMoves(seatIdx, dice) {
+    const pPieces = pieces.at(seatIdx);
+    const hasBase = pPieces.includes(-1);
+    const onStart = pPieces.indexOf(0);
+    let moves = new Array();
+
+    if (dice === 6 && hasBase) {
+        if (onStart === -1) return Array.of({ pieceIdx: pPieces.indexOf(-1), from: -1, to: 0 });
+        if (!pPieces.includes(6)) return Array.of({ pieceIdx: onStart, from: 0, to: 6 });
+    }
+
+    for (let i = 0; i < 4; i++) {
+        const pos = pPieces.at(i);
+        if (pos === -1) continue;
+        const target = pos + dice;
+        if (target > 43 || pPieces.includes(target)) continue;
+        if (target >= 40) {
+            let blocked = false;
+            for (let st = Math.max(40, pos + 1); st <= target; st++) {
+                if (pPieces.includes(st)) blocked = true;
+            }
+            if (blocked) continue;
+        }
+        moves.push({ pieceIdx: i, from: pos, to: target });
+    }
+    return moves;
+}
+
+function isThreatened(mySeat, myGlobalPos) {
+    if (myGlobalPos === -1) return false;
+    for (let s = 0; s < 4; s++) {
+        if (s === mySeat) continue;
+        for (let i = 0; i < 4; i++) {
+            const eg = getGlobalPos(s, pieces.at(s).at(i));
+            if (eg !== -1) {
+                const distBehind = (myGlobalPos - eg + 40) % 40;
+                if (distBehind >= 1 && distBehind <= 6) return true;
+            }
+        }
+    }
+    return false;
+}
+
+function chooseMove(seatIdx, moves) {
+    if (moves.length === 1) return moves.at(0);
+    const stratId = seatToStrategy.at(seatIdx);
+
+    // A: Vorderste Figur
+    if (stratId === 0) return moves.reduce((a, b) => b.from > a.from ? b : a);
+    // B: Letzte Figur
+    if (stratId === 1) return moves.reduce((a, b) => b.from < a.from ? b : a);
+    // C: Zufall
+    if (stratId === 2) return moves.at(Math.floor(Math.random() * moves.length));
+
+    // D: Jäger
+    if (stratId === 3) {
+        for (let m of moves) {
+            if (m.to <= 39 && isEnemyAt(seatIdx, getGlobalPos(seatIdx, m.to))) return m;
+        }
+        let best = null, minD = 999;
+        for (let m of moves) {
+            if (m.to <= 39) {
+                const d = getDistEnemy(seatIdx, getGlobalPos(seatIdx, m.to));
+                if (d < minD) { minD = d; best = m; }
+            }
+        }
+        if (best && minD <= 15) return best;
+        return moves.at(Math.floor(Math.random() * moves.length));
+    }
+
+    // E: KI-1 (Taktik & Flucht)
+    if (stratId === 4) {
+        for (let m of moves) {
+            if (m.to <= 39 && isEnemyAt(seatIdx, getGlobalPos(seatIdx, m.to))) return m;
+        }
+        for (let m of moves) {
+            if (m.from <= 39 && m.to >= 40) return m;
+        }
+        for (let m of moves) {
+            if (m.from >= 0 && m.from <= 39) {
+                const curG = getGlobalPos(seatIdx, m.from);
+                const newG = m.to <= 39 ? getGlobalPos(seatIdx, m.to) : -1;
+                if (isThreatened(seatIdx, curG) && !isThreatened(seatIdx, newG)) return m;
+            }
+        }
+        const safeMoves = moves.filter(m => m.to > 39 || !isThreatened(seatIdx, getGlobalPos(seatIdx, m.to)));
+        if (safeMoves.length > 0) return safeMoves.reduce((a, b) => b.from > a.from ? b : a);
+        return moves.reduce((a, b) => b.from > a.from ? b : a);
+    }
+
+    // F: KI-2 (Fokus & Ziel: Vorderste Figur + Zielrettung + Schlag nur mit vorderen Figuren)
+    if (stratId === 5) {
+        // 1. Direkter Einlauf ins sichere Zielhaus
+        for (let m of moves) {
+            if (m.from <= 39 && m.to >= 40) return m;
+        }
+        // 2. Schlagen, aber NUR wenn die Figur bereits mindestens im vorderen Bereich ist (from >= 15) oder die vorderste bewegliche Figur ist
+        const frontMove = moves.reduce((a, b) => b.from > a.from ? b : a);
+        if (frontMove.to <= 39 && isEnemyAt(seatIdx, getGlobalPos(seatIdx, frontMove.to))) {
+            return frontMove;
+        }
+        for (let m of moves) {
+            if (m.from >= 15 && m.to <= 39 && isEnemyAt(seatIdx, getGlobalPos(seatIdx, m.to))) {
+                return m;
+            }
+        }
+        // 3. Ansonsten konsequent wie A die vorderste Figur ziehen
+        return frontMove;
+    }
+}
+
+function isEnemyAt(mySeat, gPos) {
+    for (let s = 0; s < 4; s++) {
+        if (s === mySeat) continue;
+        for (let i = 0; i < 4; i++) if (getGlobalPos(s, pieces.at(s).at(i)) === gPos) return true;
+    }
+    return false;
+}
+
+function getDistEnemy(mySeat, myG) {
+    let minD = 999;
+    for (let s = 0; s < 4; s++) {
+        if (s === mySeat) continue;
+        for (let i = 0; i < 4; i++) {
+            const eg = getGlobalPos(s, pieces.at(s).at(i));
+            if (eg !== -1) {
+                const d = (eg - myG + 40) % 40;
+                if (d > 0 && d < minD) minD = d;
+            }
+        }
+    }
+    return minD;
+}
+
+function executeTurn(silent) {
+    const pPieces = pieces.at(currentSeat);
+    const active = pPieces.some(pos => pos >= 0 && pos <= 39);
+    const rolls = active ? 1 : 3;
+    let dice = 0, moves = new Array();
+
+    for (let r = 0; r < rolls; r++) {
+        dice = Math.floor(Math.random() * 6) + 1;
+        moves = getValidMoves(currentSeat, dice);
+        if (moves.length > 0 || dice === 6) break;
+    }
+
+    const currentStrat = seatToStrategy.at(currentSeat);
+
+    if (!silent) {
+        document.getElementById('diceDisplay').textContent = dice;
+        document.getElementById('turnInfo').textContent = strategyNames.at(currentStrat) + ' (' + boardSeats.at(currentSeat).label + ') würfelt ' + dice;
+    }
+
+    if (moves.length > 0) {
+        const chosen = chooseMove(currentSeat, moves);
+        pieces.at(currentSeat).splice(chosen.pieceIdx, 1, chosen.to);
+        if (chosen.to <= 39) {
+            const newG = getGlobalPos(currentSeat, chosen.to);
+            for (let s = 0; s < 4; s++) {
+                if (s === currentSeat) continue;
+                for (let i = 0; i < 4; i++) {
+                    if (getGlobalPos(s, pieces.at(s).at(i)) === newG) {
+                        pieces.at(s).splice(i, 1, -1);
+                        stats.kills.splice(currentStrat, 1, stats.kills.at(currentStrat) + 1);
+                        if (!silent) logMsg(strategyNames.at(currentStrat) + ' schlägt ' + strategyNames.at(seatToStrategy.at(s)));
+                    }
+                }
+            }
+        }
+    }
+
+    if (pieces.at(currentSeat).every(pos => pos >= 40)) {
+        stats.games++;
+        for (let s = 0; s < 4; s++) {
+            const st = seatToStrategy.at(s);
+            stats.played.splice(st, 1, stats.played.at(st) + 1);
+        }
+        stats.wins.splice(currentStrat, 1, stats.wins.at(currentStrat) + 1);
+        if (!silent) {
+            logMsg('SIEG für ' + strategyNames.at(currentStrat) + '!');
+            renderPieces();
+            updateStatsUI();
+            togglePlay();
+        }
+        return true;
+    }
+
+    if (!silent) renderPieces();
+    if (dice !== 6) currentSeat = (currentSeat + 1) % 4;
+    return false;
+}
+
+function updateStatsUI() {
+    document.getElementById('totalGames').textContent = stats.games;
+    for (let st = 0; st < 6; st++) {
+        const pCount = stats.played.at(st);
+        document.getElementById('played-' + st).textContent = pCount;
+        document.getElementById('wins-' + st).textContent = stats.wins.at(st);
+        const rate = pCount > 0 ? ((stats.wins.at(st) / pCount) * 100).toFixed(1) : 0;
+        document.getElementById('rate-' + st).textContent = rate + '%';
+        document.getElementById('kills-' + st).textContent = stats.kills.at(st);
+    }
+}
+
+function gameLoop() {
+    if (!isRunning) return;
+    if (!executeTurn(false)) {
+        timer = setTimeout(gameLoop, document.getElementById('speed').value);
+    }
+}
+
+function togglePlay() {
+    isRunning = !isRunning;
+    if (isRunning) {
+        if (pieces.at(currentSeat).every(pos => pos >= 40)) resetGame(false);
+        gameLoop();
+    } else {
+        clearTimeout(timer);
+    }
+}
+
+function simulate150() {
+    if (isRunning) togglePlay();
+    for (let g = 0; g < 150; g++) {
+        resetGame(true);
+        let safety = 0;
+        while (safety++ < 5000 && !executeTurn(true)) {}
+    }
+    updateSeatDisplay();
+    renderPieces();
+    updateStatsUI();
+    logMsg('150 Turnierspiele simuliert! (100 Partien pro Typ)');
+}
+
+initBoard();
+setCombination(0);
+updateSeatDisplay();
+resetGame(false);
+</script>
+</body>
+</html>
+
+
+
+
+
+
